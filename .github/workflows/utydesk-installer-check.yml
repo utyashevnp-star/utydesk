@@ -1,0 +1,20 @@
+# Quick check that utydesk/installer/utydesk.iss compiles (a few minutes, no app build).
+name: UtyDesk installer check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Compile installer against a dummy build
+        run: |
+          New-Item -ItemType Directory -Force dummy | Out-Null
+          Set-Content dummy\UtyDesk.exe 'dummy'
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          & $iscc.FullName "/DAppVersion=0.0.1" "/DDistDir=$PWD\dummy" "/O$PWD\out" utydesk\installer\utydesk.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          Get-ChildItem out

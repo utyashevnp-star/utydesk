@@ -1,0 +1,167 @@
+﻿; UtyDesk installer (Inno Setup 6.4+).
+; Unpacks the UtyDesk build to a temp folder and lets UtyDesk install itself
+; (service, autostart, tray, shortcuts, firewall, uninstall entry) via --silent-install,
+; then sets a random 6-digit permanent password and shows computer / ID / password.
+; The same three values are appended to utydesk-passwords.csv next to the installer
+; (falls back to Documents when that folder is read-only).
+;
+; Build: ISCC.exe /DAppVersion=1.5.3 /DDistDir=<folder with UtyDesk.exe> utydesk.iss
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef DistDir
+  #define DistDir "..\..\rustdesk"
+#endif
+
+[Setup]
+AppId=UtyDeskSetup
+AppName=UtyDesk
+AppVersion={#AppVersion}
+AppPublisher=UtyDesk
+VersionInfoProductName=UtyDesk
+VersionInfoDescription=UtyDesk Setup
+CreateAppDir=no
+Uninstallable=no
+DisableProgramGroupPage=yes
+DisableReadyPage=no
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+WizardStyle=modern
+SetupIconFile=..\..\res\icon.ico
+OutputBaseFilename=UtyDesk-Setup-{#AppVersion}
+Compression=lzma2/max
+SolidCompression=yes
+
+[Languages]
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[Messages]
+ru.WelcomeLabel2=Будет установлен UtyDesk — удалённый доступ к этому компьютеру.%n%nUtyDesk будет запускаться вместе с Windows и работать в фоне (значок в трее). Для подключения будет создан постоянный пароль из 6 цифр.
+ru.ReadyLabel1=Всё готово к установке UtyDesk.
+ru.ReadyLabel2a=Нажмите «Установить».
+
+[Files]
+Source: "{#DistDir}\*"; DestDir: "{tmp}\utydesk"; Flags: recursesubdirs createallsubdirs ignoreversion deleteafterinstall
+
+[Code]
+var
+  ResultText: String;
+
+function InstalledExe: String;
+begin
+  Result := ExpandConstant('{commonpf64}\UtyDesk\UtyDesk.exe');
+end;
+
+function FirstLine(const Output: TExecOutput): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+    if Trim(Output.StdOut[I]) <> '' then
+    begin
+      Result := Trim(Output.StdOut[I]);
+      Exit;
+    end;
+end;
+
+function Capture(const FileName, Params: String): String;
+var
+  Code: Integer;
+  Output: TExecOutput;
+begin
+  Result := '';
+  if ExecAndCaptureOutput(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+    Result := FirstLine(Output);
+end;
+
+function NewSixDigitPassword: String;
+begin
+  { Cryptographic random from Windows; falls back to the Pascal PRNG if PowerShell is unavailable. }
+  Result := Capture(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();' +
+    '$b=New-Object byte[] 4;do{$r.GetBytes($b);$n=[BitConverter]::ToUInt32($b,0)}while($n -ge 4294000000);' +
+    '''{0:D6}'' -f ($n % 1000000)"');
+  if Length(Result) <> 6 then
+  begin
+    Randomize;
+    Result := Format('%.6d', [Random(1000000)]);
+  end;
+end;
+
+function SaveRow(const FileName, Row: String): Boolean;
+begin
+  if not FileExists(FileName) then
+    Result := SaveStringToFile(FileName, #$EF#$BB#$BF + 'Computer;ID;Password;Date' + #13#10 + Row + #13#10, False)
+  else
+    Result := SaveStringToFile(FileName, Row + #13#10, True);
+end;
+
+procedure DoInstall;
+var
+  Code, I: Integer;
+  Exe, Pwd, Id, Row, CsvPath: String;
+begin
+  Exe := InstalledExe;
+  WizardForm.StatusLabel.Caption := 'Установка UtyDesk...';
+  Exec(ExpandConstant('{tmp}\utydesk\UtyDesk.exe'), '--silent-install', '', SW_HIDE, ewWaitUntilTerminated, Code);
+
+  for I := 1 to 120 do
+  begin
+    if FileExists(Exe) then Break;
+    Sleep(1000);
+  end;
+  if not FileExists(Exe) then
+  begin
+    ResultText := 'Не удалось установить UtyDesk: нет файла ' + Exe;
+    Exit;
+  end;
+
+  WizardForm.StatusLabel.Caption := 'Запуск службы UtyDesk...';
+  Exec(ExpandConstant('{sys}\sc.exe'), 'start UtyDesk', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(5000);
+
+  WizardForm.StatusLabel.Caption := 'Настройка пароля...';
+  Pwd := NewSixDigitPassword;
+  Exec(Exe, '--password ' + Pwd, '', SW_HIDE, ewWaitUntilTerminated, Code);
+
+  Id := '';
+  for I := 1 to 30 do
+  begin
+    Id := Capture(Exe, '--get-id');
+    if Id <> '' then Break;
+    Sleep(1000);
+  end;
+
+  Row := GetComputerNameString + ';' + Id + ';' + Pwd + ';' + GetDateTimeString('yyyy-mm-dd hh:nn', '-', ':');
+  CsvPath := ExpandConstant('{src}\utydesk-passwords.csv');
+  if not SaveRow(CsvPath, Row) then
+  begin
+    CsvPath := ExpandConstant('{userdocs}\utydesk-passwords.csv');
+    if not SaveRow(CsvPath, Row) then CsvPath := '(не удалось сохранить — перепишите вручную)';
+  end;
+
+  ResultText :=
+    'UtyDesk установлен и будет запускаться вместе с Windows.' + #13#10#13#10 +
+    'Компьютер:  ' + GetComputerNameString + #13#10 +
+    'ID:  ' + Id + #13#10 +
+    'Пароль:  ' + Pwd + #13#10#13#10 +
+    'Эти данные записаны в файл:' + #13#10 + CsvPath;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then DoInstall;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (ResultText <> '') then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := 'Готово';
+    WizardForm.FinishedLabel.Caption := ResultText;
+    WizardForm.FinishedLabel.Height := ScaleY(220);
+  end;
+end;
