@@ -13,6 +13,7 @@
     "hide-network-settings": "Y",
     "hide-security-settings": "Y",
     "hide-stop-service": "Y",
-    "hide-help-cards": "Y"
+    "hide-help-cards": "Y",
+    "hide-powered-by-me": "Y"
   }
 }
