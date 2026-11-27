@@ -157,6 +157,14 @@ jobs:
           popd
           mkdir -p ./out
           mv ./target/release/rustdesk-portable-packer.exe ./out/UtyDesk-${{ env.VERSION }}-x64.exe
+          # Outgoing-only client for reading stations: same build, main exe named UtyDeskClient.exe
+          # (see is_utydesk_client_exe in src/common.rs). Portable copy runs without installing or admin rights.
+          cp -r ./rustdesk ./rustdesk-client
+          mv ./rustdesk-client/UtyDesk.exe ./rustdesk-client/UtyDeskClient.exe
+          pushd ./libs/portable
+          python3 ./generate.py -f ../../rustdesk-client/ -o . -e ../../rustdesk-client/UtyDeskClient.exe
+          popd
+          mv ./target/release/rustdesk-portable-packer.exe ./out/UtyDeskClient-${{ env.VERSION }}-x64.exe
 
       - name: Build UtyDesk-Setup.exe (Inno Setup)
         run: |
@@ -165,9 +173,6 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc.FullName "/DAppVersion=${{ env.VERSION }}" "/DDistDir=$PWD\rustdesk" "/O$PWD\out" utydesk\installer\utydesk.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
-          # Outgoing-only client for reading stations: same build, main exe named UtyDeskClient.exe (see is_utydesk_client_exe).
-          Copy-Item ./rustdesk ./rustdesk-client -Recurse
-          Rename-Item ./rustdesk-client/UtyDesk.exe UtyDeskClient.exe
           & $iscc.FullName "/DAppVersion=${{ env.VERSION }}" "/DVariant=client" "/DDistDir=$PWD\rustdesk-client" "/O$PWD\out" utydesk\installer\utydesk.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC (client) failed: $LASTEXITCODE" }
           Get-ChildItem ./out

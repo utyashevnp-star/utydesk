@@ -9,6 +9,7 @@
 
 ; Variant "client" (/DVariant=client, DistDir with UtyDeskClient.exe): outgoing-only
 ; client for reading stations - no service, no password, nobody can connect to it.
+; Installs per user into %LOCALAPPDATA%\Programs\UtyDeskClient without admin rights.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -36,11 +37,21 @@ AppVersion={#AppVersion}
 AppPublisher=UtyDesk
 VersionInfoProductName={#AppTitle}
 VersionInfoDescription={#AppTitle} Setup
+#if Variant == "client"
+; Per-user install: no administrator rights, no service; regular uninstall entry.
+PrivilegesRequired=lowest
+DefaultDirName={localappdata}\Programs\{#ExeName}
+DisableDirPage=yes
+Uninstallable=yes
+UninstallDisplayName={#AppTitle}
+UninstallDisplayIcon={app}\{#ExeName}.exe
+#else
 CreateAppDir=no
 Uninstallable=no
+PrivilegesRequired=admin
+#endif
 DisableProgramGroupPage=yes
 DisableReadyPage=no
-PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
@@ -61,8 +72,23 @@ ru.WelcomeLabel2=Будет установлен UtyDesk — удалённый 
 ru.ReadyLabel1=Всё готово к установке {#AppTitle}.
 ru.ReadyLabel2a=Нажмите «Установить».
 
+#if Variant == "client"
+[Files]
+Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{userdesktop}\{#AppTitle}"; Filename: "{app}\{#ExeName}.exe"
+Name: "{userprograms}\{#AppTitle}"; Filename: "{app}\{#ExeName}.exe"
+
+[Run]
+Filename: "{app}\{#ExeName}.exe"; Description: "Запустить {#AppTitle}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{cmd}"; Parameters: "/c taskkill /F /IM {#ExeName}.exe"; Flags: runhidden; RunOnceId: "KillClient"
+#else
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{tmp}\utydesk"; Flags: recursesubdirs createallsubdirs ignoreversion deleteafterinstall
+#endif
 
 [Code]
 var
@@ -134,13 +160,6 @@ begin
     ResultText := 'Не удалось установить {#AppTitle}: нет файла ' + Exe;
     Exit;
   end;
-#if Variant == "client"
-  ResultText := '{#AppTitle} установлен.' + #13#10#13#10 +
-    'Ярлык — на рабочем столе и в меню «Пуск». Войдите под своей учётной записью UtyDesk ' +
-    '(меню → «Войти»), чтобы увидеть адресную книгу.' + #13#10#13#10 +
-    'К этому компьютеру подключиться через UtyDesk нельзя.';
-  Exit;
-#endif
 
   WizardForm.StatusLabel.Caption := 'Запуск службы UtyDesk...';
   Exec(ExpandConstant('{sys}\sc.exe'), 'start UtyDesk', '', SW_HIDE, ewWaitUntilTerminated, Code);
@@ -176,7 +195,15 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+#if Variant == "client"
+  if CurStep = ssPostInstall then
+    ResultText := '{#AppTitle} установлен (права администратора не понадобились).' + #13#10#13#10 +
+      'Ярлык — на рабочем столе и в меню «Пуск». Войдите под своей учётной записью UtyDesk ' +
+      '(меню → «Войти»), чтобы увидеть адресную книгу.' + #13#10#13#10 +
+      'К этому компьютеру подключиться через UtyDesk нельзя.';
+#else
   if CurStep = ssPostInstall then DoInstall;
+#endif
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
