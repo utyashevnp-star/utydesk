@@ -7,20 +7,35 @@
 ;
 ; Build: ISCC.exe /DAppVersion=1.5.3 /DDistDir=<folder with UtyDesk.exe> utydesk.iss
 
+; Variant "client" (/DVariant=client, DistDir with UtyDeskClient.exe): outgoing-only
+; client for reading stations - no service, no password, nobody can connect to it.
+
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef DistDir
   #define DistDir "..\..\rustdesk"
 #endif
+#ifndef Variant
+  #define Variant "server"
+#endif
+#if Variant == "client"
+  #define AppTitle "UtyDesk Клиент"
+  #define ExeName "UtyDeskClient"
+  #define SetupName "UtyDesk-Client-Setup"
+#else
+  #define AppTitle "UtyDesk"
+  #define ExeName "UtyDesk"
+  #define SetupName "UtyDesk-Setup"
+#endif
 
 [Setup]
-AppId=UtyDeskSetup
-AppName=UtyDesk
+AppId={#ExeName}Setup
+AppName={#AppTitle}
 AppVersion={#AppVersion}
 AppPublisher=UtyDesk
-VersionInfoProductName=UtyDesk
-VersionInfoDescription=UtyDesk Setup
+VersionInfoProductName={#AppTitle}
+VersionInfoDescription={#AppTitle} Setup
 CreateAppDir=no
 Uninstallable=no
 DisableProgramGroupPage=yes
@@ -30,7 +45,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 SetupIconFile=..\..\res\icon.ico
-OutputBaseFilename=UtyDesk-Setup-{#AppVersion}
+OutputBaseFilename={#SetupName}-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 
@@ -38,8 +53,12 @@ SolidCompression=yes
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
+#if Variant == "client"
+ru.WelcomeLabel2=Будет установлен UtyDesk Клиент — программа для подключения к компьютерам клиник.%n%nК этому компьютеру подключиться через UtyDesk будет нельзя: клиент работает только на исходящие подключения.
+#else
 ru.WelcomeLabel2=Будет установлен UtyDesk — удалённый доступ к этому компьютеру.%n%nUtyDesk будет запускаться вместе с Windows и работать в фоне (значок в трее). Для подключения будет создан постоянный пароль из 6 цифр.
-ru.ReadyLabel1=Всё готово к установке UtyDesk.
+#endif
+ru.ReadyLabel1=Всё готово к установке {#AppTitle}.
 ru.ReadyLabel2a=Нажмите «Установить».
 
 [Files]
@@ -51,7 +70,7 @@ var
 
 function InstalledExe: String;
 begin
-  Result := ExpandConstant('{commonpf64}\UtyDesk\UtyDesk.exe');
+  Result := ExpandConstant('{commonpf64}\{#ExeName}\{#ExeName}.exe');
 end;
 
 function FirstLine(const Output: TExecOutput): String;
@@ -102,8 +121,8 @@ var
   Exe, Pwd, Id, Row, CsvPath: String;
 begin
   Exe := InstalledExe;
-  WizardForm.StatusLabel.Caption := 'Установка UtyDesk...';
-  Exec(ExpandConstant('{tmp}\utydesk\UtyDesk.exe'), '--silent-install', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  WizardForm.StatusLabel.Caption := 'Установка {#AppTitle}...';
+  Exec(ExpandConstant('{tmp}\utydesk\{#ExeName}.exe'), '--silent-install', '', SW_HIDE, ewWaitUntilTerminated, Code);
 
   for I := 1 to 120 do
   begin
@@ -112,9 +131,16 @@ begin
   end;
   if not FileExists(Exe) then
   begin
-    ResultText := 'Не удалось установить UtyDesk: нет файла ' + Exe;
+    ResultText := 'Не удалось установить {#AppTitle}: нет файла ' + Exe;
     Exit;
   end;
+#if Variant == "client"
+  ResultText := '{#AppTitle} установлен.' + #13#10#13#10 +
+    'Ярлык — на рабочем столе и в меню «Пуск». Войдите под своей учётной записью UtyDesk ' +
+    '(меню → «Войти»), чтобы увидеть адресную книгу.' + #13#10#13#10 +
+    'К этому компьютеру подключиться через UtyDesk нельзя.';
+  Exit;
+#endif
 
   WizardForm.StatusLabel.Caption := 'Запуск службы UtyDesk...';
   Exec(ExpandConstant('{sys}\sc.exe'), 'start UtyDesk', '', SW_HIDE, ewWaitUntilTerminated, Code);

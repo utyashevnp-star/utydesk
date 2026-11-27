@@ -17,4 +17,8 @@ jobs:
           $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           & $iscc.FullName "/DAppVersion=0.0.1" "/DDistDir=$PWD\dummy" "/O$PWD\out" utydesk\installer\utydesk.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force dummy-client | Out-Null
+          Set-Content dummy-client\UtyDeskClient.exe 'dummy'
+          & $iscc.FullName "/DAppVersion=0.0.1" "/DVariant=client" "/DDistDir=$PWD\dummy-client" "/O$PWD\out" utydesk\installer\utydesk.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC (client) failed: $LASTEXITCODE" }
           Get-ChildItem out

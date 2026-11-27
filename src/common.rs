@@ -2649,6 +2649,11 @@ fn apply_utydesk_builtin() {
         log::error!("Failed to parse built-in UtyDesk config");
         return;
     };
+    if is_utydesk_client_exe() {
+        // Outgoing-only build for reading stations: no service, no incoming access.
+        data.insert("app-name".to_owned(), "UtyDeskClient".into());
+        data.insert("conn-type".to_owned(), "outgoing".into());
+    }
     let host = option_env!("UTYDESK_HOST").unwrap_or_default().trim();
     let key = option_env!("UTYDESK_KEY").unwrap_or_default().trim();
     // Optional: API behind HTTPS (e.g. https://desk.utyash.ru); default http://<host>:21114
@@ -2672,6 +2677,13 @@ fn apply_utydesk_builtin() {
         }
     }
     apply_custom_client(data);
+}
+
+fn is_utydesk_client_exe() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
+        .map_or(false, |s| s.starts_with("utydeskclient"))
 }
 
 fn apply_custom_client(mut data: HashMap<String, serde_json::Value>) {

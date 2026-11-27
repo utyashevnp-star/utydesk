@@ -165,6 +165,11 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc.FullName "/DAppVersion=${{ env.VERSION }}" "/DDistDir=$PWD\rustdesk" "/O$PWD\out" utydesk\installer\utydesk.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          # Outgoing-only client for reading stations: same build, main exe named UtyDeskClient.exe (see is_utydesk_client_exe).
+          Copy-Item ./rustdesk ./rustdesk-client -Recurse
+          Rename-Item ./rustdesk-client/UtyDesk.exe UtyDeskClient.exe
+          & $iscc.FullName "/DAppVersion=${{ env.VERSION }}" "/DVariant=client" "/DDistDir=$PWD\rustdesk-client" "/O$PWD\out" utydesk\installer\utydesk.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC (client) failed: $LASTEXITCODE" }
           Get-ChildItem ./out
 
       - name: Upload UtyDesk
