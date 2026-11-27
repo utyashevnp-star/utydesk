@@ -85,10 +85,7 @@ begin
     '$b=New-Object byte[] 4;do{$r.GetBytes($b);$n=[BitConverter]::ToUInt32($b,0)}while($n -ge 4294000000);' +
     '''{0:D6}'' -f ($n % 1000000)"');
   if Length(Result) <> 6 then
-  begin
-    Randomize;
     Result := Format('%.6d', [Random(1000000)]);
-  end;
 end;
 
 function SaveRow(const FileName, Row: String): Boolean;
