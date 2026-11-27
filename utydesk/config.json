@@ -1,0 +1,18 @@
+{
+  "app-name": "UtyDesk",
+  "default-settings": {
+    "verification-method": "use-both-passwords",
+    "lang": "ru"
+  },
+  "override-settings": {
+    "approve-mode": "password",
+    "allow-remote-config-modification": "Y",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-security-settings": "Y",
+    "hide-stop-service": "Y",
+    "hide-help-cards": "Y"
+  }
+}

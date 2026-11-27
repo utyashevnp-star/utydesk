@@ -2516,6 +2516,7 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    apply_utydesk_builtin();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2627,13 +2628,53 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to dec custom client config");
         return;
     };
-    let Ok(mut data) =
+    let Ok(data) =
         serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
     else {
         log::error!("Failed to parse custom client config");
         return;
     };
+    apply_custom_client(data);
+}
 
+// UtyDesk: the built-in client config, compiled into the binary (no custom.txt, no signature).
+// Server address and key come from build-time env vars UTYDESK_HOST / UTYDESK_KEY
+// (GitHub Actions secrets), so they never live in the repository.
+const UTYDESK_CONFIG: &str = include_str!("../utydesk/config.json");
+
+fn apply_utydesk_builtin() {
+    let Ok(mut data) =
+        serde_json::from_str::<HashMap<String, serde_json::Value>>(UTYDESK_CONFIG)
+    else {
+        log::error!("Failed to parse built-in UtyDesk config");
+        return;
+    };
+    let host = option_env!("UTYDESK_HOST").unwrap_or_default().trim();
+    let key = option_env!("UTYDESK_KEY").unwrap_or_default().trim();
+    // Optional: API behind HTTPS (e.g. https://desk.utyash.ru); default http://<host>:21114
+    let api = option_env!("UTYDESK_API").unwrap_or_default().trim();
+    if !host.is_empty() {
+        let overrides = data
+            .entry("override-settings".to_owned())
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = overrides.as_object_mut() {
+            o.insert("custom-rendezvous-server".into(), host.into());
+            o.insert("relay-server".into(), host.into());
+            let api = if api.is_empty() {
+                format!("http://{host}:21114")
+            } else {
+                api.to_owned()
+            };
+            o.insert("api-server".into(), api.into());
+            if !key.is_empty() {
+                o.insert("key".into(), key.into());
+            }
+        }
+    }
+    apply_custom_client(data);
+}
+
+fn apply_custom_client(mut data: HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {
         if let Some(app_name) = app_name.as_str() {
             *config::APP_NAME.write().unwrap() = app_name.to_owned();
