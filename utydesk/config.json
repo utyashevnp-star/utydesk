@@ -1,10 +1,10 @@
 {
   "app-name": "UtyDesk",
   "default-settings": {
-    "verification-method": "use-both-passwords",
     "lang": "ru"
   },
   "override-settings": {
+    "verification-method": "use-permanent-password",
     "approve-mode": "password",
     "allow-remote-config-modification": "Y",
     "hide-server-settings": "Y",

@@ -144,6 +144,7 @@ end;
 procedure DoInstall;
 var
   Code, I: Integer;
+  PwdSet: Boolean;
   Exe, Pwd, Id, Row, CsvPath: String;
 begin
   Exe := InstalledExe;
@@ -167,7 +168,18 @@ begin
 
   WizardForm.StatusLabel.Caption := 'Настройка пароля...';
   Pwd := NewSixDigitPassword;
-  Exec(Exe, '--password ' + Pwd, '', SW_HIDE, ewWaitUntilTerminated, Code);
+  { --password goes over IPC to the service, which may still be starting: retry until it says Done! }
+  PwdSet := False;
+  for I := 1 to 30 do
+  begin
+    if Pos('Done!', Capture(Exe, '--password ' + Pwd)) > 0 then
+    begin
+      PwdSet := True;
+      Break;
+    end;
+    Sleep(2000);
+  end;
+  if not PwdSet then Pwd := 'НЕ ЗАДАН';
 
   Id := '';
   for I := 1 to 30 do
@@ -191,6 +203,10 @@ begin
     'ID:  ' + Id + #13#10 +
     'Пароль:  ' + Pwd + #13#10#13#10 +
     'Эти данные записаны в файл:' + #13#10 + CsvPath;
+  if not PwdSet then
+    ResultText := ResultText + #13#10#13#10 +
+      'ВНИМАНИЕ: служба UtyDesk не приняла пароль. Задайте его вручную в командной строке ' +
+      'от имени администратора:' + #13#10 + '"' + Exe + '" --password <пароль>';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
